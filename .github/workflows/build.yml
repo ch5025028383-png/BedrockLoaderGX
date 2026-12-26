@@ -1,0 +1,42 @@
+name: Build PS4 Plugin
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm cmake ninja-build
+
+      - name: Download PS4 Toolchain
+        run: |
+          mkdir -p third_party
+          curl -sL https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.2/v0.5.2.tar.gz | tar -xz
+          mv OpenOrbis/PS4Toolchain third_party/PS4Toolchain
+          export OO_PS4_TOOLCHAIN=$PWD/third_party/PS4Toolchain
+
+      - name: Clone GoldHEN SDK
+        run: |
+          git clone https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git
+          make -C GoldHEN_Plugins_SDK PRINTF=1
+
+      - name: Build plugin
+        run: |
+          export OO_PS4_TOOLCHAIN=$PWD/third_party/PS4Toolchain
+          mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
+          cp GoldHEN_Plugins_SDK/libGoldHEN_Hook.a "$OO_PS4_TOOLCHAIN/lib/"
+          cp GoldHEN_Plugins_SDK/build/crtprx.o "$OO_PS4_TOOLCHAIN/lib/"
+          cp GoldHEN_Plugins_SDK/include/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
+          cmake --preset Ps4 && cmake --build build
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BedrockLoaderGX-prx
+          path: build/*.prx
